@@ -5,6 +5,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-01
+
 ### Changed
 
 - A confirmation link now shows a page with a button, and pressing it subscribes (new route `newsletter.confirm.store`, new view `routes.views.confirm`; a host that lists its own views and omits it gets the packaged page). A host with its own tests or links that expect a `GET` to confirm must change them.
