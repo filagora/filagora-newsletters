@@ -232,6 +232,7 @@ class NewsletterForm
     <iframe
         src="{$previewUrl}"
         title="Newsletter preview"
+        sandbox="allow-popups allow-popups-to-escape-sandbox"
         x-ref="previewFrame"
         style="width:100%;min-height:780px;border:1px solid #d6d3d1;border-radius:0.85rem;background:#ffffff;"
         loading="lazy"

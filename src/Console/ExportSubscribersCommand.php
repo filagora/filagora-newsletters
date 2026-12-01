@@ -6,6 +6,7 @@ namespace Filagora\Newsletters\Console;
 
 use Filagora\Newsletters\Models\NewsletterSubscriber;
 use Filagora\Newsletters\Services\Subscribers;
+use Filagora\Newsletters\Support\CsvCell;
 use Filagora\Newsletters\Support\Models;
 use Illuminate\Console\Command;
 use SplFileObject;
@@ -54,7 +55,7 @@ class ExportSubscribersCommand extends Command
             'subscribed_at',
             'confirmed_at',
             'unsubscribe_url',
-        ]);
+        ], escape: '');
 
         $count = 0;
 
@@ -64,7 +65,7 @@ class ExportSubscribersCommand extends Command
             ->orderBy('id')
             ->cursor()
             ->each(function (NewsletterSubscriber $subscriber) use ($file, &$count): void {
-                $file->fputcsv([
+                $file->fputcsv(CsvCell::row([
                     $subscriber->email,
                     $subscriber->name,
                     $subscriber->status?->value,
@@ -72,7 +73,7 @@ class ExportSubscribersCommand extends Command
                     $subscriber->subscribed_at?->toIso8601String(),
                     $subscriber->confirmed_at?->toIso8601String(),
                     $this->newsletterSubscriberService->signedUnsubscribeUrl($subscriber),
-                ]);
+                ]), escape: '');
 
                 $count++;
             });

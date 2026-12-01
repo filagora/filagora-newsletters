@@ -14,6 +14,7 @@
         <iframe
             src="{{ $previewUrl }}"
             title="Newsletter preview"
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
             class="min-h-[780px] w-full rounded-xl border border-[#d6d3d1] bg-white"
             loading="lazy"
         ></iframe>

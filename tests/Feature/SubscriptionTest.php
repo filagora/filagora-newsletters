@@ -79,7 +79,7 @@ it('confirms a pending subscriber from the signed link only', function () {
     $this->get(route('newsletter.confirm', $subscriber))->assertForbidden();
     expect($subscriber->refresh()->status)->toBe(NewsletterSubscriberStatus::Pending);
 
-    $this->get(app(Subscribers::class)->signedConfirmationUrl($subscriber))->assertOk()->assertSee('Subscription confirmed.');
+    $this->post(app(Subscribers::class)->signedConfirmationUrl($subscriber))->assertOk()->assertSee('Subscription confirmed.');
 
     $subscriber->refresh();
 
@@ -125,5 +125,5 @@ it('lets a host name its own pages', function () {
     config(['filagora-newsletters.routes.views.confirmed' => 'host::confirmed']);
     $subscriber = pendingSubscriber();
 
-    $this->get(app(Subscribers::class)->signedConfirmationUrl($subscriber))->assertOk()->assertSee('Host confirmed page');
+    $this->post(app(Subscribers::class)->signedConfirmationUrl($subscriber))->assertOk()->assertSee('Host confirmed page');
 });

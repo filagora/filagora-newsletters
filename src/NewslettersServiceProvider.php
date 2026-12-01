@@ -26,13 +26,16 @@ use Filagora\Newsletters\Services\ContentRenderer;
 use Filagora\Newsletters\Services\DeliveryEvents;
 use Filagora\Newsletters\Services\DeliveryTransport;
 use Filagora\Newsletters\Services\LinkTracker;
+use Filagora\Newsletters\Services\SignupLimits;
 use Filagora\Newsletters\Services\Subscribers;
+use Filagora\Newsletters\Support\EmailHtml;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 class NewslettersServiceProvider extends ServiceProvider
 {
@@ -49,6 +52,8 @@ class NewslettersServiceProvider extends ServiceProvider
         $this->app->singleton(DeliveryEvents::class);
         $this->app->singleton(CampaignSender::class);
         $this->app->singleton(CampaignMailer::class);
+        $this->app->singleton(EmailHtml::class);
+        $this->app->singleton(SignupLimits::class);
     }
 
     public function boot(): void
@@ -73,8 +78,7 @@ class NewslettersServiceProvider extends ServiceProvider
         ));
         $this->declareEntitlements();
 
-        RateLimiter::for('newsletter-signup', fn (Request $request): Limit => Limit::perMinute((int) config('filagora-newsletters.routes.signup_per_minute', 5))
-            ->by('newsletter-signup:'.($request->ip() ?: 'unknown')));
+        RateLimiter::for('newsletter-signup', fn (Request $request): array => $this->signupLimits($request));
 
         if (config('filagora-newsletters.routes.enabled', false)) {
             Route::prefix((string) config('filagora-newsletters.routes.prefix', 'newsletter'))
@@ -107,6 +111,30 @@ class NewslettersServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations' => database_path('migrations'),
             ], 'filagora-newsletters-migrations');
         }
+    }
+
+    /**
+     * The signup form's limits on one client. An IPv6 client usually holds a whole /64 network, so
+     * that is what is counted.
+     *
+     * @return array<int, Limit>
+     */
+    private function signupLimits(Request $request): array
+    {
+        $client = (string) ($request->ip() ?: 'unknown');
+
+        if (str_contains($client, ':')) {
+            $client = IpUtils::anonymize($client, 0, 8);
+        }
+
+        $limits = [Limit::perMinute((int) config('filagora-newsletters.routes.signup_per_minute', 5))->by('newsletter-signup:'.$client)];
+        $hourly = (int) config('filagora-newsletters.signup_limits.per_client_hour');
+
+        if ($hourly > 0) {
+            $limits[] = Limit::perHour($hourly)->by('newsletter-signup-hour:'.$client);
+        }
+
+        return $limits;
     }
 
     /**

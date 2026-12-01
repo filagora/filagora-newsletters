@@ -7,11 +7,13 @@ namespace Filagora\Newsletters\Models;
 use Filagora\Core\Support\Tables;
 use Filagora\Core\Support\UserModel;
 use Filagora\Newsletters\Enums\NewsletterSubscriberStatus;
+use Filagora\Newsletters\Services\Subscribers;
 use Filagora\Newsletters\Support\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 
 /**
@@ -76,6 +78,26 @@ class NewsletterSubscriber extends Model
             'complained_at' => 'datetime',
             'metadata' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Whatever changes the status (a bounce, a complaint, staff, the profile page) also ends
+        // an unconfirmed request, so an old link cannot undo the change.
+        static::updating(function (self $subscriber): void {
+            if ($subscriber->isDirty('status')) {
+                $subscriber->forgetSignupRequest();
+            }
+        });
+    }
+
+    public function forgetSignupRequest(): void
+    {
+        if (! array_key_exists(Subscribers::SIGNUP, $this->metadata ?? [])) {
+            return;
+        }
+
+        $this->metadata = Arr::except($this->metadata ?? [], Subscribers::SIGNUP) ?: null;
     }
 
     /**

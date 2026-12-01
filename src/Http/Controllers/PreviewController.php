@@ -30,6 +30,10 @@ class PreviewController extends Controller
             deliveryProvider: $transport->provider(),
         ))->render();
 
-        return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8']);
+        return response($html, 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            // The preview is the mail's own HTML on the staff's origin: show it, run nothing in it.
+            'Content-Security-Policy' => "sandbox allow-popups allow-popups-to-escape-sandbox; script-src 'none'; object-src 'none'; base-uri 'none'",
+        ]);
     }
 }

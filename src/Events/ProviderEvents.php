@@ -12,7 +12,6 @@ use Filagora\Newsletters\Enums\NewsletterSubscriberStatus;
 use Filagora\Newsletters\Models\NewsletterSend;
 use Filagora\Newsletters\Services\Subscribers;
 use Filagora\Newsletters\Support\Models;
-use Illuminate\Support\Str;
 
 /**
  * What every provider's handler does once it has read the provider's event: find the send, keep
@@ -40,11 +39,6 @@ abstract class ProviderEvents implements EventHandler
      * @param  array<string, mixed>  $eventData
      */
     abstract protected function providerMessageId(array $eventData): ?string;
-
-    /**
-     * @param  array<string, mixed>  $eventData
-     */
-    abstract protected function recipient(array $eventData): ?string;
 
     /**
      * @param  array<string, mixed>  $eventData
@@ -103,7 +97,8 @@ abstract class ProviderEvents implements EventHandler
 
     /**
      * The send an event is about: by the send id we tagged the mail with, else by the provider's
-     * message id, else by the recipient's most recent send still in flight or sent.
+     * message id. An event with neither is about other mail, even to someone who has been sent a
+     * campaign: the recipient's address says nothing about which mail it was.
      *
      * @param  array<string, mixed>  $eventData
      */
@@ -117,30 +112,12 @@ abstract class ProviderEvents implements EventHandler
 
         $providerMessageId = $this->providerMessageId($eventData);
 
-        if ($providerMessageId !== null) {
-            $send = Models::class('send')::query()
-                ->where('provider_message_id', $providerMessageId)
-                ->latest('id')
-                ->first();
-
-            if ($send instanceof NewsletterSend) {
-                return $send;
-            }
-        }
-
-        $recipient = $this->recipient($eventData);
-
-        if ($recipient === null) {
+        if ($providerMessageId === null) {
             return null;
         }
 
         return Models::class('send')::query()
-            ->where('normalized_email', Str::lower($recipient))
-            ->whereIn('status', [
-                NewsletterSendStatus::Queued->value,
-                NewsletterSendStatus::Sending->value,
-                NewsletterSendStatus::Sent->value,
-            ])
+            ->where('provider_message_id', $providerMessageId)
             ->latest('id')
             ->first();
     }

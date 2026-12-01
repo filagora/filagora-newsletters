@@ -7,6 +7,7 @@ namespace Filagora\Newsletters\Http\Controllers;
 use Filagora\Newsletters\Enums\NewsletterSubscriberStatus;
 use Filagora\Newsletters\Models\NewsletterSubscriber;
 use Filagora\Newsletters\Notifications\ConfirmSubscription;
+use Filagora\Newsletters\Services\SignupLimits;
 use Filagora\Newsletters\Services\Subscribers;
 use Filagora\Newsletters\Support\Models;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\View\View;
 
 /**
- * The public signup page and the signed confirm and unsubscribe links.
+ * The public signup page and the signed confirm and unsubscribe links. A confirmation link only
+ * shows a button; pressing it subscribes, so that something which opens links in mail does not.
  */
 class SubscriptionController extends Controller
 {
@@ -32,7 +34,7 @@ class SubscriptionController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, SignupLimits $limits): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:255'],
@@ -41,27 +43,41 @@ class SubscriptionController extends Controller
             'website' => ['nullable', 'prohibited'],
         ]);
 
-        $subscriber = $this->subscribers->requestPublicSubscription(
-            (string) $validated['email'],
-            isset($validated['name']) ? (string) $validated['name'] : null,
-            $request->ip(),
-            (string) $request->userAgent(),
-        );
+        $email = trim((string) $validated['email']);
 
-        if ($subscriber->status !== NewsletterSubscriberStatus::Subscribed) {
-            Notification::route('mail', $subscriber->email)->notify(new ConfirmSubscription($subscriber));
+        // The answer is the same whether or not anything is sent.
+        if ($this->subscribers->forEmail($email)?->status !== NewsletterSubscriberStatus::Subscribed && $limits->allowConfirmation($email)) {
+            $subscriber = $this->subscribers->requestPublicSubscription(
+                $email,
+                isset($validated['name']) ? (string) $validated['name'] : null,
+                $request->ip(),
+                (string) $request->userAgent(),
+            );
+
+            Notification::route('mail', $email)->notify(new ConfirmSubscription($subscriber));
         }
 
         return redirect()->route('newsletter.show')
             ->with('newsletter_status', __('filagora-newsletters::messages.signup.sent'));
     }
 
-    public function confirm(string $subscriber): View
+    public function confirm(Request $request, string $subscriber): View
     {
         $subscriber = $this->find($subscriber);
-        $this->subscribers->confirm($subscriber);
 
-        return view((string) config('filagora-newsletters.routes.views.confirmed'), ['subscriber' => $subscriber]);
+        return $this->confirmPage($request, $subscriber, $this->subscribers->canConfirm($subscriber, $this->requestCode($request)));
+    }
+
+    public function confirmStore(Request $request, string $subscriber): View
+    {
+        $subscriber = $this->find($subscriber);
+        $confirmed = $this->subscribers->confirmRequest($subscriber, $this->requestCode($request));
+
+        if ($confirmed === null) {
+            return $this->confirmPage($request, $subscriber, false);
+        }
+
+        return view((string) config('filagora-newsletters.routes.views.confirmed'), ['subscriber' => $confirmed]);
     }
 
     public function unsubscribe(string $subscriber): View
@@ -70,6 +86,23 @@ class SubscriptionController extends Controller
         $this->subscribers->unsubscribe($subscriber);
 
         return view((string) config('filagora-newsletters.routes.views.unsubscribed'), ['subscriber' => $subscriber]);
+    }
+
+    private function confirmPage(Request $request, NewsletterSubscriber $subscriber, bool $valid): View
+    {
+        // A host that lists its own views from before this page existed gets the packaged one.
+        return view((string) config('filagora-newsletters.routes.views.confirm', 'filagora-newsletters::confirm'), [
+            'subscriber' => $subscriber,
+            'valid' => $valid,
+            'action' => $request->fullUrl(),
+        ]);
+    }
+
+    private function requestCode(Request $request): ?string
+    {
+        $code = $request->query('request');
+
+        return is_string($code) ? $code : null;
     }
 
     /**

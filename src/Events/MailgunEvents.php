@@ -47,13 +47,6 @@ class MailgunEvents extends ProviderEvents
         return is_string($value) && trim($value) !== '' ? trim($value, '<> ') : null;
     }
 
-    protected function recipient(array $eventData): ?string
-    {
-        $recipient = $eventData['recipient'] ?? null;
-
-        return is_string($recipient) && trim($recipient) !== '' ? trim($recipient) : null;
-    }
-
     protected function eventType(array $eventData): ?NewsletterEventType
     {
         $event = Str::lower((string) ($eventData['event'] ?? ''));

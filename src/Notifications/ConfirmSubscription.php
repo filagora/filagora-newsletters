@@ -37,7 +37,6 @@ class ConfirmSubscription extends Notification implements ShouldQueue
             ->subject(__('filagora-newsletters::messages.confirm.subject', ['name' => $name]))
             ->line(__('filagora-newsletters::messages.confirm.intro', ['name' => $name]))
             ->action(__('filagora-newsletters::messages.confirm.action'), $subscribers->signedConfirmationUrl($this->subscriber))
-            ->line(__('filagora-newsletters::messages.confirm.ignore'))
-            ->line(__('filagora-newsletters::messages.confirm.unsubscribe', ['url' => $subscribers->signedUnsubscribeUrl($this->subscriber)]));
+            ->line(__('filagora-newsletters::messages.confirm.ignore'));
     }
 }

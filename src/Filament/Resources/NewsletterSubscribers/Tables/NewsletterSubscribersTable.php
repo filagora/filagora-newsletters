@@ -7,6 +7,7 @@ namespace Filagora\Newsletters\Filament\Resources\NewsletterSubscribers\Tables;
 use Filagora\Newsletters\Enums\NewsletterSubscriberStatus;
 use Filagora\Newsletters\Models\NewsletterSubscriber;
 use Filagora\Newsletters\Services\Subscribers;
+use Filagora\Newsletters\Support\CsvCell;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -188,10 +189,10 @@ class NewsletterSubscribersTable
         return response()->streamDownload(function () use ($records): void {
             $handle = fopen('php://output', 'w');
 
-            fputcsv($handle, ['email', 'name', 'status', 'source', 'subscribed_at', 'confirmed_at', 'unsubscribed_at']);
+            fputcsv($handle, ['email', 'name', 'status', 'source', 'subscribed_at', 'confirmed_at', 'unsubscribed_at'], escape: '');
 
             foreach ($records as $record) {
-                fputcsv($handle, [
+                fputcsv($handle, CsvCell::row([
                     $record->email,
                     $record->name,
                     $record->status instanceof NewsletterSubscriberStatus ? $record->status->value : (string) $record->status,
@@ -199,7 +200,7 @@ class NewsletterSubscribersTable
                     $record->subscribed_at?->toDateTimeString(),
                     $record->confirmed_at?->toDateTimeString(),
                     $record->unsubscribed_at?->toDateTimeString(),
-                ]);
+                ]), escape: '');
             }
 
             fclose($handle);
