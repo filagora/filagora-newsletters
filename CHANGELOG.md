@@ -5,6 +5,24 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A confirmation link now shows a page with a button, and pressing it subscribes (new route `newsletter.confirm.store`, new view `routes.views.confirm`; a host that lists its own views and omits it gets the packaged page). A host with its own tests or links that expect a `GET` to confirm must change them.
+- A request from the public form no longer changes a subscription that is already held. Its status, suppression and consent record stay until the request is confirmed. Each confirmation link works once, and stops working when a newer one is sent or the status changes.
+- The confirmation mail has no unsubscribe link: nothing is sent until the address is confirmed.
+- A delivery event is matched to a send only by the send's tag or the provider's message id, no longer by the recipient's address, so events about other mail are left to the host. `ProviderEvents::recipient()` is gone.
+- Requires `symfony/html-sanitizer`.
+
+### Added
+
+- Limits on the public signup form (`signup_limits`): confirmations per address, requests per client in an hour, and confirmations in all.
+
+### Fixed
+
+- Rich text in campaigns and library blocks is limited to email markup when it is rendered, and a button links only to web, mail and phone addresses. The campaign preview and its frames are sandboxed.
+- CSV exports show a value that starts like a spreadsheet formula as text, and a quote in a value can no longer end its cell early.
+- The plain-text version of a campaign no longer shows HTML character codes.
+
 ## [0.1.2] - 2026-11-28
 
 ### Changed

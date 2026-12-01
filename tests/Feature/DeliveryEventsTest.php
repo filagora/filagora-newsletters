@@ -141,36 +141,43 @@ it('keeps an event of a kind it does not know on the send without an event row',
         ->and(NewsletterEvent::count())->toBe(0);
 })->with('providers');
 
-it('finds the send by the provider message id, remembering it once, and by the recipient as a last resort', function () {
+it('finds the send by our tag or else by the provider message id, remembering it once', function () {
     [$send] = sentTo('m@example.test');
 
-    app(DeliveryEvents::class)->handle('mailgun', ['event' => 'delivered', 'recipient' => 'M@example.test']);
-    expect(NewsletterEvent::count())->toBe(1);
-
-    app(DeliveryEvents::class)->handle('mailgun', ['event' => 'opened', 'recipient' => 'm@example.test', 'message' => ['headers' => ['message-id' => '<abc@mg.example.test>']]]);
+    app(DeliveryEvents::class)->handle('mailgun', providerEvent('mailgun', 'opened', $send, ['message' => ['headers' => ['message-id' => '<abc@mg.example.test>']]]));
     expect($send->refresh()->provider_message_id)->toBe('abc@mg.example.test');
 
     app(DeliveryEvents::class)->handle('mailgun', ['event' => 'clicked', 'recipient' => 'someone-else@example.test', 'message' => ['headers' => ['message-id' => 'abc@mg.example.test']]]);
-    app(DeliveryEvents::class)->handle('mailgun', ['event' => 'opened', 'recipient' => 'someone-else@example.test', 'message' => ['headers' => ['message-id' => 'zzz']]]);
-
-    expect(NewsletterEvent::count())->toBe(3)->and($send->refresh()->provider_message_id)->toBe('abc@mg.example.test');
 
     [$other] = sentTo('t@example.test');
-    app(DeliveryEvents::class)->handle('mailtrap', ['event' => 'open', 'message_id' => 'trap-1', 'email' => 't@example.test']);
+    app(DeliveryEvents::class)->handle('mailtrap', providerEvent('mailtrap', 'opened', $other, ['message_id' => 'trap-1']));
     app(DeliveryEvents::class)->handle('mailtrap', ['event' => 'click', 'message_id' => 'trap-1', 'email' => 'unrelated@example.test']);
 
     expect($other->refresh()->provider_message_id)->toBe('trap-1')
+        ->and(NewsletterEvent::where('newsletter_send_id', $send->id)->count())->toBe(2)
         ->and(NewsletterEvent::where('newsletter_send_id', $other->id)->count())->toBe(2);
 });
 
-it('reads Mailgun user variables sent as a JSON string, and ignores a recipient whose send is finished', function () {
+it('leaves an event for other mail alone, even for someone who has been sent a campaign', function (string $provider, string $kind, NewsletterSendStatus $status) {
+    [$send, $subscriber] = sentTo('m@example.test', $status);
+    $event = providerEvent($provider, $kind, $send);
+    unset($event['user-variables'], $event['custom_variables']);
+    $withId = $provider === 'mailgun' ? [...$event, 'message' => ['headers' => ['message-id' => 'account-mail']]] : [...$event, 'message_id' => 'account-mail'];
+
+    expect(app(DeliveryEvents::class)->handle($provider, $event))->toBeNull()
+        ->and(app(DeliveryEvents::class)->handle($provider, $withId))->toBeNull()
+        ->and(NewsletterEvent::count())->toBe(0)
+        ->and($send->refresh()->status)->toBe($status)
+        ->and($send->provider_message_id)->toBeNull()
+        ->and($subscriber->refresh()->status)->toBe(NewsletterSubscriberStatus::Subscribed);
+})->with('providers')->with(['hard_bounce', 'complaint', 'unsubscribe'])->with([NewsletterSendStatus::Sent, NewsletterSendStatus::Queued]);
+
+it('reads Mailgun user variables sent as a JSON string', function () {
     [$send] = sentTo('j@example.test');
 
     app(DeliveryEvents::class)->handle('mailgun', ['event' => 'delivered', 'recipient' => 'x@example.test', 'user-variables' => json_encode(['newsletter_send_id' => $send->id])]);
-    expect(NewsletterEvent::where('newsletter_send_id', $send->id)->count())->toBe(1);
 
-    [$failed] = sentTo('f@example.test', NewsletterSendStatus::Failed);
-    expect(app(DeliveryEvents::class)->handle('mailgun', ['event' => 'delivered', 'recipient' => 'f@example.test']))->toBeNull();
+    expect(NewsletterEvent::where('newsletter_send_id', $send->id)->count())->toBe(1);
 });
 
 it('does not move a suppressed subscriber back by a later delivery', function () {

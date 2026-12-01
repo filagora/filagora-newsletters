@@ -23,6 +23,14 @@ class Subscribers
     public const FORMER_USER = 'former_user_id';
 
     /**
+     * The key in a subscription's metadata holding a request from the public form that has not
+     * been confirmed: what was typed, and the code its confirmation link carries.
+     */
+    public const SIGNUP = 'signup';
+
+    private const ERASED_DOMAIN = '@anonymized.invalid';
+
+    /**
      * The words a person agrees to when they subscribe from their profile.
      */
     public function profileConsentText(): string
@@ -123,6 +131,11 @@ class Subscribers
         });
     }
 
+    /**
+     * Records a request from the public form. A new address gets a pending subscription. One that
+     * is already held keeps everything it has, its consent record and suppression included, until
+     * the request is confirmed. Each request replaces the one before it.
+     */
     public function requestPublicSubscription(string $email, ?string $name = null, ?string $ip = null, ?string $userAgent = null): NewsletterSubscriber
     {
         $email = trim($email);
@@ -135,22 +148,78 @@ class Subscribers
                 return $subscriber;
             }
 
-            $subscriber->fill([
+            $typed = [
                 'email' => $email,
                 'normalized_email' => $normalizedEmail,
-                'suppression_hash' => null,
-                'name' => trim((string) $name) !== '' ? trim((string) $name) : $subscriber->name,
-                'status' => NewsletterSubscriberStatus::Pending,
-                'source' => 'public_signup',
+                'name' => trim((string) $name) !== '' ? trim((string) $name) : null,
                 'consent_text' => $this->publicConsentText(),
                 'consent_version' => (string) config('filagora-newsletters.consent.public_version'),
                 'consent_ip' => $ip,
                 'consent_user_agent' => $userAgent,
-            ]);
+            ];
 
+            if (! $subscriber->exists) {
+                $subscriber->fill([...$typed, 'status' => NewsletterSubscriberStatus::Pending, 'source' => 'public_signup']);
+            }
+
+            $subscriber->metadata = [
+                ...($subscriber->metadata ?? []),
+                self::SIGNUP => [...$typed, 'nonce' => Str::random(40), 'requested_at' => now()->toIso8601String()],
+            ];
             $subscriber->save();
 
             return $subscriber;
+        });
+    }
+
+    /**
+     * Whether a confirmation link carrying this code still stands. A link without a code is one
+     * for a pending subscription with no request recorded.
+     */
+    public function canConfirm(NewsletterSubscriber $subscriber, ?string $code): bool
+    {
+        $nonce = data_get($subscriber->metadata, self::SIGNUP.'.nonce');
+
+        if (is_string($nonce)) {
+            return $code !== null && hash_equals($nonce, $code);
+        }
+
+        return $code === null && $subscriber->status === NewsletterSubscriberStatus::Pending;
+    }
+
+    /**
+     * Subscribes on the strength of a confirmation link, once: applies what the request typed,
+     * lifts any suppression, and forgets the request. Null when the link no longer stands.
+     */
+    public function confirmRequest(NewsletterSubscriber $subscriber, ?string $code): ?NewsletterSubscriber
+    {
+        return DB::transaction(function () use ($subscriber, $code): ?NewsletterSubscriber {
+            /** @var NewsletterSubscriber|null $current */
+            $current = $subscriber->newQuery()->lockForUpdate()->find($subscriber->getKey());
+
+            if ($current === null || ! $this->canConfirm($current, $code)) {
+                return null;
+            }
+
+            $request = data_get($current->metadata, self::SIGNUP);
+
+            if (is_array($request)) {
+                $current->fill([
+                    'email' => $request['email'],
+                    'normalized_email' => $request['normalized_email'],
+                    'suppression_hash' => null,
+                    'name' => $request['name'] ?? $current->name,
+                    'source' => 'public_signup',
+                    'consent_text' => $request['consent_text'],
+                    'consent_version' => $request['consent_version'],
+                    'consent_ip' => $request['consent_ip'],
+                    'consent_user_agent' => $request['consent_user_agent'],
+                    'confirmed_at' => now(),
+                ]);
+                $current->forgetSignupRequest();
+            }
+
+            return $this->confirm($current);
         });
     }
 
@@ -183,6 +252,7 @@ class Subscribers
                 $query
                     ->where('user_id', $user->getKey())
                     ->orWhere('normalized_email', $normalizedUserEmail)
+                    ->orWhere('metadata->'.self::SIGNUP.'->normalized_email', $normalizedUserEmail)
                     ->orWhere(fn ($former) => $former
                         ->whereNull('user_id')
                         ->where('metadata->'.self::FORMER_USER, $user->getKey()));
@@ -223,11 +293,16 @@ class Subscribers
 
         foreach ($subscribers as $subscriber) {
             $normalizedEmail = $this->normalizeEmail((string) ($subscriber->normalized_email ?: $subscriber->email));
+            // A subscription erased before keeps the hash of the address it held then.
+            $suppressionHash = str_ends_with($normalizedEmail, self::ERASED_DOMAIN) && $subscriber->suppression_hash !== null
+                ? $subscriber->suppression_hash
+                : $this->suppressionHash($normalizedEmail);
+
             $subscriber->fill([
                 'user_id' => null,
-                'email' => sprintf('erased-subscriber-%d@anonymized.invalid', $subscriber->id),
-                'normalized_email' => sprintf('erased-subscriber-%d@anonymized.invalid', $subscriber->id),
-                'suppression_hash' => $this->suppressionHash($normalizedEmail),
+                'email' => sprintf('erased-subscriber-%d%s', $subscriber->id, self::ERASED_DOMAIN),
+                'normalized_email' => sprintf('erased-subscriber-%d%s', $subscriber->id, self::ERASED_DOMAIN),
+                'suppression_hash' => $suppressionHash,
                 'name' => null,
                 'status' => NewsletterSubscriberStatus::Unsubscribed,
                 'source' => 'dsar_erasure',
@@ -292,6 +367,7 @@ class Subscribers
             'unsubscribed_at' => $subscriber->unsubscribed_at ?? now(),
             'unsubscribe_reason' => $reason,
         ]);
+        $subscriber->forgetSignupRequest();
         $subscriber->save();
 
         return $subscriber;
@@ -299,9 +375,12 @@ class Subscribers
 
     public function signedConfirmationUrl(NewsletterSubscriber $subscriber): string
     {
-        return URL::temporarySignedRoute('newsletter.confirm', now()->addDays(7), [
+        $nonce = data_get($subscriber->metadata, self::SIGNUP.'.nonce');
+
+        return URL::temporarySignedRoute('newsletter.confirm', now()->addDays(7), array_filter([
             'subscriber' => $subscriber,
-        ]);
+            'request' => is_string($nonce) ? $nonce : null,
+        ]));
     }
 
     public function signedUnsubscribeUrl(NewsletterSubscriber $subscriber): string

@@ -62,7 +62,7 @@ it('keeps the old address with its consent when the member changes their email',
         ->and(subscribers()->unlinkUserForEmailChange($user, ''))->toBe(0);
 });
 
-it('does not reset an already subscribed person who signs up again, and sets a pending one back to pending', function () {
+it('does not change the status of anyone already held who signs up again', function () {
     $subscribed = subscribers()->requestPublicSubscription('on@example.test');
     subscribers()->confirm($subscribed);
 
@@ -71,7 +71,7 @@ it('does not reset an already subscribed person who signs up again, and sets a p
     $off = subscribers()->requestPublicSubscription('off@example.test');
     subscribers()->unsubscribe($off, 'test');
 
-    expect(subscribers()->requestPublicSubscription('off@example.test', 'Name')->status)->toBe(NewsletterSubscriberStatus::Pending)
+    expect(subscribers()->requestPublicSubscription('off@example.test', 'Name')->status)->toBe(NewsletterSubscriberStatus::Unsubscribed)
         ->and(NewsletterSubscriber::count())->toBe(2);
 });
 

@@ -67,7 +67,7 @@ return [
     | The public signup page, the signed confirm and unsubscribe links. Off by default: turn it on
     | to have the package serve them (named newsletter.show, .store, .confirm and .unsubscribe),
     | or leave it off and serve your own. `views` name the pages, so a host can point them at its
-    | own layout. `signup_per_minute` limits the signup form per address.
+    | own layout (`confirm` shows the button a confirmation link leads to). `signup_per_minute` limits the signup form per address.
     |
     */
     'routes' => [
@@ -77,9 +77,30 @@ return [
         'signup_per_minute' => 5,
         'views' => [
             'show' => 'filagora-newsletters::show',
+            'confirm' => 'filagora-newsletters::confirm',
             'confirmed' => 'filagora-newsletters::confirmed',
             'unsubscribed' => 'filagora-newsletters::unsubscribed',
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Signup limits
+    |--------------------------------------------------------------------------
+    |
+    | What the public signup form may do, so it cannot be used to fill someone's inbox: the
+    | confirmation mails to one address (a `+tag` counts as the same address), the requests from
+    | one client (an IPv6 /64 network counts as one), and the confirmation mails in all. A request
+    | over an address limit or the total gets the same answer and sends nothing; one over the
+    | client limit is refused (429). 0 turns a limit off. The counts are kept in the rate limiter's
+    | cache.
+    |
+    */
+    'signup_limits' => [
+        'per_address_hour' => 1,
+        'per_address_day' => 3,
+        'per_client_hour' => 20,
+        'total_hour' => (int) env('FILAGORA_NEWSLETTERS_SIGNUP_TOTAL_HOUR', 100),
     ],
 
     /*

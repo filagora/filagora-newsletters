@@ -37,13 +37,6 @@ class MailtrapEvents extends ProviderEvents
         return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
 
-    protected function recipient(array $eventData): ?string
-    {
-        $recipient = $eventData['email'] ?? null;
-
-        return is_string($recipient) && trim($recipient) !== '' ? trim($recipient) : null;
-    }
-
     protected function eventType(array $eventData): ?NewsletterEventType
     {
         return match (Str::lower((string) ($eventData['event'] ?? ''))) {

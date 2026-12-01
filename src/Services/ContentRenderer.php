@@ -11,6 +11,7 @@ use Filagora\Newsletters\Contracts\NewsletterMedia;
 use Filagora\Newsletters\Enums\NewsletterBlockType;
 use Filagora\Newsletters\Models\Newsletter;
 use Filagora\Newsletters\Models\NewsletterBlock;
+use Filagora\Newsletters\Support\EmailHtml;
 use Filagora\Newsletters\Support\Models;
 use Filagora\Newsletters\Support\TrackedLinkMarkers;
 use Illuminate\Support\Arr;
@@ -21,6 +22,7 @@ class ContentRenderer
     public function __construct(
         private readonly LinkTracker $linkTracker,
         private readonly NewsletterMedia $media,
+        private readonly EmailHtml $emailHtml,
     ) {}
 
     /**
@@ -255,7 +257,7 @@ class ContentRenderer
     {
         $assetId = Arr::get($block, 'asset_id');
         $asset = is_numeric($assetId) ? $this->media->find((int) $assetId) : null;
-        $buttonUrl = trim((string) ($block['button_url'] ?? ''));
+        $buttonUrl = $this->emailHtml->link(trim((string) ($block['button_url'] ?? '')));
         $buttonLabel = trim((string) ($block['button_label'] ?? ''));
 
         return [
@@ -263,7 +265,7 @@ class ContentRenderer
             'block_key' => $blockKey,
             'newsletter_block_id' => $newsletterBlockId,
             'heading' => trim((string) ($block['heading'] ?? '')),
-            'body_html' => $this->fitImagesToWidth($this->trackTaggedLinksInHtml(trim((string) ($block['body_html'] ?? '')), $context)),
+            'body_html' => $this->fitImagesToWidth($this->trackTaggedLinksInHtml($this->emailHtml->clean(trim((string) ($block['body_html'] ?? ''))), $context)),
             'asset_id' => is_numeric($assetId) ? (int) $assetId : null,
             'asset_url' => $asset['url'] ?? null,
             'asset_alt' => trim((string) ($block['asset_alt'] ?? $asset['alt'] ?? '')),
@@ -465,7 +467,7 @@ class ContentRenderer
             ]),
             'text' => $this->joinParts([
                 $block['heading'],
-                trim(strip_tags((string) $block['body_html'])),
+                trim(html_entity_decode(strip_tags((string) $block['body_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8')),
             ]),
             'image' => $this->joinParts([
                 $block['caption'],

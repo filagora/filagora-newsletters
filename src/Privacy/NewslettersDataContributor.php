@@ -45,7 +45,7 @@ final class NewslettersDataContributor implements PrivacyContributor
                 'consent_version' => $row->consent_version,
                 'consent_ip' => $row->consent_ip,
                 'consent_user_agent' => $row->consent_user_agent,
-                'metadata' => Arr::except($row->metadata ?? [], Subscribers::FORMER_USER),
+                'metadata' => Arr::except($row->metadata ?? [], [Subscribers::FORMER_USER, Subscribers::SIGNUP.'.nonce']),
             ])->values()->all(),
             'deliveries' => $this->subscribers->deliveriesFor($user, $subscriptions)
                 ->load(['newsletter', 'events', 'linkClicks'])
