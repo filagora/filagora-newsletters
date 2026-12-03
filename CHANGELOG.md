@@ -5,6 +5,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-03
+
 ### Added
 
 - `routes.signup` (default `true`) turns new signups off while no newsletter is being sent. When it is `false` the public signup page sends the visitor to `routes.closed_redirect` (default `/`), the form takes nothing, and `Subscribers::signupsOpen()` answers it so a host can hide its own opt-ins. The confirm, unsubscribe and click links keep working, so mail already sent is not broken and people can still leave. The packaged unsubscribed and confirm pages stop offering a new signup. A host that lists its own pages should hide its signup link the same way. Campaign mail's "manage" link points at the signup page, so turn signups back on before sending a campaign.
