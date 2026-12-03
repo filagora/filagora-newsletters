@@ -25,8 +25,12 @@ class SubscriptionController extends Controller
 {
     public function __construct(private readonly Subscribers $subscribers) {}
 
-    public function show(Request $request): View
+    public function show(Request $request): View|RedirectResponse
     {
+        if (! $this->subscribers->signupsOpen()) {
+            return $this->closed();
+        }
+
         $user = $request->user();
 
         return view((string) config('filagora-newsletters.routes.views.show'), [
@@ -36,6 +40,10 @@ class SubscriptionController extends Controller
 
     public function store(Request $request, SignupLimits $limits): RedirectResponse
     {
+        if (! $this->subscribers->signupsOpen()) {
+            return $this->closed();
+        }
+
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'email:rfc', 'max:255'],
@@ -59,6 +67,11 @@ class SubscriptionController extends Controller
 
         return redirect()->route('newsletter.show')
             ->with('newsletter_status', __('filagora-newsletters::messages.signup.sent'));
+    }
+
+    private function closed(): RedirectResponse
+    {
+        return redirect((string) config('filagora-newsletters.routes.closed_redirect', '/'));
     }
 
     public function confirm(Request $request, string $subscriber): View

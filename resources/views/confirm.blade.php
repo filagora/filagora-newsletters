@@ -17,7 +17,9 @@
         @else
             <h1>{{ __('filagora-newsletters::messages.page.invalid_title') }}</h1>
             <p>{{ __('filagora-newsletters::messages.page.invalid_text') }}</p>
-            <p><a href="{{ route('newsletter.show') }}">{{ __('filagora-newsletters::messages.page.signup_again') }}</a></p>
+            @if(app(\Filagora\Newsletters\Services\Subscribers::class)->signupsOpen())
+                <p><a href="{{ route('newsletter.show') }}">{{ __('filagora-newsletters::messages.page.signup_again') }}</a></p>
+            @endif
         @endif
     </main>
 </body>
