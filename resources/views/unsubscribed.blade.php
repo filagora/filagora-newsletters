@@ -9,7 +9,9 @@
     <main>
         <h1>{{ __('filagora-newsletters::messages.page.unsubscribed_title') }}</h1>
         <p>{{ __('filagora-newsletters::messages.page.unsubscribed_text', ['name' => config('filagora-newsletters.name')]) }}</p>
-        <p><a href="{{ route('newsletter.show') }}">{{ __('filagora-newsletters::messages.page.signup_again') }}</a></p>
+        @if(app(\Filagora\Newsletters\Services\Subscribers::class)->signupsOpen())
+            <p><a href="{{ route('newsletter.show') }}">{{ __('filagora-newsletters::messages.page.signup_again') }}</a></p>
+        @endif
     </main>
 </body>
 </html>

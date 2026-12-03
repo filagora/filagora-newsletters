@@ -69,9 +69,17 @@ return [
     | or leave it off and serve your own. `views` name the pages, so a host can point them at its
     | own layout (`confirm` shows the button a confirmation link leads to). `signup_per_minute` limits the signup form per address.
     |
+    | `signup` says whether new signups are taken, on the public page and from a member's profile.
+    | Turn it off while no newsletter is being sent: the public page then sends the visitor to
+    | `closed_redirect`, the form takes nothing, and a host should offer no opt-in of its own
+    | (`Subscribers::signupsOpen()` answers it). The confirm, unsubscribe and click links stay, so
+    | mail already sent keeps working, and people can still leave.
+    |
     */
     'routes' => [
         'enabled' => false,
+        'signup' => true,
+        'closed_redirect' => '/',
         'prefix' => 'newsletter',
         'middleware' => ['web'],
         'signup_per_minute' => 5,

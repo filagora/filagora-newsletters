@@ -127,3 +127,32 @@ it('lets a host name its own pages', function () {
 
     $this->post(app(Subscribers::class)->signedConfirmationUrl($subscriber))->assertOk()->assertSee('Host confirmed page');
 });
+
+it('takes signups by default', function () {
+    expect(app(Subscribers::class)->signupsOpen())->toBeTrue();
+
+    $this->get(route('newsletter.show'))->assertOk();
+});
+
+it('sends the signup page to the closed-signup address and takes nothing from the form', function () {
+    Notification::fake();
+    config(['filagora-newsletters.routes.signup' => false, 'filagora-newsletters.routes.closed_redirect' => '/home']);
+
+    $this->get(route('newsletter.show'))->assertRedirect('/home');
+    $this->post(route('newsletter.store'), ['email' => 'late@example.test', 'newsletter_consent' => '1'])->assertRedirect('/home');
+
+    expect(app(Subscribers::class)->signupsOpen())->toBeFalse()
+        ->and(NewsletterSubscriber::where('normalized_email', 'late@example.test')->exists())->toBeFalse();
+    Notification::assertNothingSent();
+});
+
+it('keeps the confirm, unsubscribe and click links working while signups are closed, without offering a new signup', function () {
+    config(['filagora-newsletters.routes.signup' => false]);
+    $subscriber = NewsletterSubscriber::create(['email' => 'on@example.test', 'normalized_email' => 'on@example.test', 'status' => NewsletterSubscriberStatus::Subscribed]);
+
+    $this->get(app(Subscribers::class)->signedUnsubscribeUrl($subscriber))
+        ->assertOk()
+        ->assertDontSee(route('newsletter.show'), false);
+
+    expect($subscriber->refresh()->status)->toBe(NewsletterSubscriberStatus::Unsubscribed);
+});

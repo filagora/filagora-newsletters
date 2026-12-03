@@ -31,6 +31,15 @@ class Subscribers
     private const ERASED_DOMAIN = '@anonymized.invalid';
 
     /**
+     * Whether new signups are taken (`routes.signup`): the public page and a member's opt-in. Leaving, and
+     * the links in mail already sent, work either way.
+     */
+    public function signupsOpen(): bool
+    {
+        return (bool) config('filagora-newsletters.routes.signup', true);
+    }
+
+    /**
      * The words a person agrees to when they subscribe from their profile.
      */
     public function profileConsentText(): string
